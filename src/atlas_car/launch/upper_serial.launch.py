@@ -5,10 +5,16 @@ from launch_ros.actions import Node
 def generate_launch_description() -> LaunchDescription:
     return LaunchDescription(
         [
+            # Node(
+            #     package="atlas_car",
+            #     executable="camera_shm_node",
+            #     name="camera_shm_node",
+            #     output="screen",
+            # ),
             Node(
                 package="atlas_car",
-                executable="camera_shm_node",
-                name="camera_shm_node",
+                executable="pic_shm_node",
+                name="pic_shm_node",
                 output="screen",
             ),
             Node(
