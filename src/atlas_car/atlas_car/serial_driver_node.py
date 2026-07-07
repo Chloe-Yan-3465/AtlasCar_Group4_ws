@@ -1,4 +1,5 @@
 import json
+import struct
 import time
 from typing import Optional
 
@@ -9,16 +10,31 @@ from rclpy.node import Node
 from std_msgs.msg import String
 
 
-def calc_checksum(payload: str) -> str:
-    csum = 0
-    for ch in payload:
-        csum ^= ord(ch)
-    return f"{csum:02X}"
+LEGACY_CHECK_VALUE = -12345
 
 
-def make_cmd_line(seq: int, linear_x: float, angular_z: float) -> str:
-    payload = f"CMD,{seq},{linear_x:.3f},{angular_z:.3f}"
-    return f"${payload}*{calc_checksum(payload)}\n"
+def clamp_int(value: int, low: int, high: int) -> int:
+    return max(low, min(high, int(value)))
+
+
+def make_legacy_frame(
+    motor_lf: int,
+    motor_lb: int,
+    motor_rb: int,
+    motor_rf: int,
+    servo_1: int,
+    servo_2: int,
+) -> bytes:
+    state = [
+        int(motor_lf),
+        int(motor_lb),
+        int(motor_rb),
+        int(motor_rf),
+        int(servo_1),
+        int(servo_2),
+        LEGACY_CHECK_VALUE,
+    ]
+    return b"".join(struct.pack("<h", item) for item in state)
 
 
 class SerialDriverNode(Node):
@@ -28,11 +44,23 @@ class SerialDriverNode(Node):
         self.declare_parameter("baudrate", 115200)
         self.declare_parameter("send_rate", 20.0)
         self.declare_parameter("cmd_timeout", 0.5)
+        self.declare_parameter("motor_cmd_max", 60)
+        self.declare_parameter("linear_scale", 120.0)
+        self.declare_parameter("angular_scale", 30.0)
+        self.declare_parameter("servo_1", 90)
+        self.declare_parameter("servo_2", 65)
+        self.declare_parameter("protocol", "legacy_binary")
 
         self.port = str(self.get_parameter("port").value)
         self.baudrate = int(self.get_parameter("baudrate").value)
         self.send_rate = float(self.get_parameter("send_rate").value)
         self.cmd_timeout = float(self.get_parameter("cmd_timeout").value)
+        self.motor_cmd_max = int(self.get_parameter("motor_cmd_max").value)
+        self.linear_scale = float(self.get_parameter("linear_scale").value)
+        self.angular_scale = float(self.get_parameter("angular_scale").value)
+        self.servo_1 = int(self.get_parameter("servo_1").value)
+        self.servo_2 = int(self.get_parameter("servo_2").value)
+        self.protocol = str(self.get_parameter("protocol").value)
 
         self.serial_conn: Optional[serial.Serial] = None
         self.seq = 0
@@ -41,6 +69,7 @@ class SerialDriverNode(Node):
         self.last_cmd_recv_ns = 0
         self.last_ack_seq = -1
         self.last_ack_stamp_ns = 0
+        self.last_reply_raw = ""
 
         self.create_subscription(Twist, "/cmd_vel", self._cmd_cb, 20)
         self.status_pub = self.create_publisher(String, "/serial/status_json", 10)
@@ -76,11 +105,14 @@ class SerialDriverNode(Node):
             self._open_serial()
 
     def _publish_status(self, raw_ack: str = "") -> None:
+        if raw_ack:
+            self.last_reply_raw = raw_ack
         msg = {
             "connected": self._is_connected(),
             "last_ack_seq": self.last_ack_seq,
             "last_ack_stamp_ns": self.last_ack_stamp_ns,
-            "raw": raw_ack,
+            "raw": self.last_reply_raw,
+            "protocol": self.protocol,
         }
         self.status_pub.publish(String(data=json.dumps(msg, ensure_ascii=False)))
 
@@ -102,9 +134,34 @@ class SerialDriverNode(Node):
                     except Exception:
                         pass
                 self.last_ack_stamp_ns = time.time_ns()
+            elif raw in {"SUCC", "SUCCESS", "OK", "FAIL"}:
+                self.last_ack_seq = self.seq
+                self.last_ack_stamp_ns = time.time_ns()
             self._publish_status(raw_ack=raw)
         except Exception as exc:
             self.get_logger().warning(f"Serial read failed: {exc}")
+
+    def _twist_to_motor_cmd(self, linear_x: float, angular_z: float) -> tuple[int, int, int, int]:
+        base = int(round(linear_x * self.linear_scale))
+        turn = int(round(angular_z * self.angular_scale))
+        left = clamp_int(base - turn, -self.motor_cmd_max, self.motor_cmd_max)
+        right = clamp_int(base + turn, -self.motor_cmd_max, self.motor_cmd_max)
+        # Legacy order from old project: [left_front, left_back, right_back, right_front].
+        return left, left, right, right
+
+    def _send_legacy_binary(self, linear_x: float, angular_z: float) -> None:
+        assert self.serial_conn is not None
+        lf, lb, rb, rf = self._twist_to_motor_cmd(linear_x, angular_z)
+        frame = make_legacy_frame(
+            motor_lf=lf,
+            motor_lb=lb,
+            motor_rb=rb,
+            motor_rf=rf,
+            servo_1=self.servo_1,
+            servo_2=self.servo_2,
+        )
+        self.serial_conn.write(frame)
+        self.serial_conn.flush()
 
     def _send_timer_cb(self) -> None:
         if not self._is_connected():
@@ -122,10 +179,11 @@ class SerialDriverNode(Node):
             angular_z = self.latest_angular
 
         self.seq += 1
-        line = make_cmd_line(self.seq, linear_x, angular_z)
         try:
-            self.serial_conn.write(line.encode("utf-8"))
-            self.serial_conn.flush()
+            if self.protocol == "legacy_binary":
+                self._send_legacy_binary(linear_x, angular_z)
+            else:
+                raise ValueError(f"Unsupported protocol: {self.protocol}")
         except Exception as exc:
             self.get_logger().error(f"Serial write failed: {exc}")
             try:
@@ -140,11 +198,12 @@ class SerialDriverNode(Node):
         if not self._is_connected():
             return
         assert self.serial_conn is not None
-        self.seq += 1
-        line = make_cmd_line(self.seq, 0.0, 0.0)
         try:
-            self.serial_conn.write(line.encode("utf-8"))
-            self.serial_conn.flush()
+            self.seq += 1
+            if self.protocol == "legacy_binary":
+                self._send_legacy_binary(0.0, 0.0)
+            else:
+                raise ValueError(f"Unsupported protocol: {self.protocol}")
             self.get_logger().info("Stop command sent on shutdown")
         except Exception as exc:
             self.get_logger().warning(f"Failed to send stop command: {exc}")
