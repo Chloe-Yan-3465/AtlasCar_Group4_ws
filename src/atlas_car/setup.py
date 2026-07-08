@@ -46,6 +46,9 @@ setup(
             "pic_shm_node = atlas_car.pic_shm_node:main",
             "perception_bridge_node = atlas_car.perception_bridge_node:main",
             "decision_node = atlas_car.decision_node:main",
+            "mission_state_machine_node = "
+            "atlas_car.mission_state_machine_node:main",
+            "llm_agent_node = atlas_car.llm_agent_node:main",
             "serial_driver_node = atlas_car.serial_driver_node:main",
         ],
     },
