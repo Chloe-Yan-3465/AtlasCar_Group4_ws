@@ -1,0 +1,154 @@
+# ROS 2 node parameters. Restart the affected process after editing.
+ros_nodes:
+  # Image source selected by upper_serial.launch.py.
+  # Allowed values: fake_pic | usb_cam
+  image_source: usb_cam
+  pic_shm_node:
+    width: 1280
+    height: 720
+    fps: 30.0
+    shm_fps: 10.0
+    publish_image: true
+    shm_name: atlas_camera_frame
+    image_mode: single # single | directory
+    image_path: fake_imgs/labelme_0710/000101_20260708_120156_449.jpg
+  camera_shm_node:
+    camera_id: 0
+    width: 1280
+    height: 720
+    fps: 30.0
+    shm_fps: 10.0
+    publish_image: true
+    shm_name: atlas_camera_frame
+  perception_bridge_node:
+    yolo_shm_name: atlas_yolo_result
+    lane_shm_name: atlas_lane_result
+    image_shm_name: atlas_camera_frame
+    publish_rate: 20.0
+    stale_timeout: 0.5
+  decision_node:
+    control_rate: 20.0
+    stale_timeout: 0.5
+    image_width: 1280
+    image_height: 720
+    max_linear_x: 2.0
+    max_linear_y: 1.5
+    max_angular_z: 1.5
+    initial_lane_side: outer
+
+    # Lane micro-adjust control uses the intersection between the image center
+    # vertical line and each lane boundary. Image y grows downward: top=0,
+    # bottom=image_height. A 720p image center is around y=360.
+    lane_cruise_speed: 1.5       # Forward speed during normal lane following.
+    lane_enter_y: 360.0          # Start steering when center heading intersects a lane below this y.
+    lane_exit_y: 320.0           # Stop the same correction only after the intersection moves above this y.
+    lane_min_angular: 0.08       # Smallest non-zero angular.z once correction starts.
+    lane_max_angular: 1.0        # Largest angular.z allowed for lane micro-adjustment.
+    lane_max_angular_step: 0.08  # Max angular.z change per control tick; smaller means smoother but slower.
+
+    # Person has the highest task priority and pauses the active maneuver.
+    person_confidence: 0.6
+    person_confirm_frames: 3
+    person_clear_frames: 8
+    person_slow_bottom_y: 0.50
+    person_stop_bottom_y: 0.72
+    person_slow_speed: 0.10
+    person_min_stop_time: 1.0
+    person_corridor_margin: 0.03
+    person_fallback_roi_half_width: 0.20
+
+    # Shared maneuver recovery settings.
+    maneuver_stable_lane_frames: 5
+    maneuver_recover_speed: 0.08
+    maneuver_recover_timeout: 2.5
+
+    # Left-turn phase template: APPROACH -> TURNING -> RECOVER.
+    left_confidence: 0.6
+    left_confirm_frames: 3
+    left_rearm_missing_frames: 8
+    left_cooldown: 3.0
+    left_approach_speed: 0.14
+    left_approach_time: 3.0       # fallback if landmark is lost
+    left_commit_bottom_y: 0.68
+    left_turn_speed: 0.80
+    left_angular_z: 0.8
+    left_turn_time: 1.0
+
+    # Right-turn phase template.
+    right_confidence: 0.6
+    right_confirm_frames: 3
+    right_rearm_missing_frames: 8
+    right_cooldown: 3.0
+    right_approach_speed: 0.14
+    right_approach_time: 3.0      # fallback if landmark is lost
+    right_commit_bottom_y: 0.68
+    right_turn_speed: 0.80
+    right_angular_z: 0.8
+    right_turn_time: 1.0
+
+    # U-turn template; completion toggles inner/outer lane_side.
+    back_confidence: 0.6
+    back_confirm_frames: 3
+    back_rearm_missing_frames: 8
+    back_cooldown: 5.0
+    back_approach_speed: 0.10
+    back_approach_time: 3.0       # fallback if landmark is lost
+    back_commit_bottom_y: 0.68
+    back_turn_speed: 0.5
+    back_angular_z: 1.0
+    back_turn_time: 2.0
+
+    # Crosswalk template; person detection can interrupt either phase.
+    cross_confidence: 0.6
+    cross_confirm_frames: 3
+    cross_rearm_missing_frames: 8
+    cross_cooldown: 3.0
+    cross_approach_speed: 0.14
+    cross_approach_time: 3.0      # fallback if landmark is lost
+    cross_commit_bottom_y: 0.65
+    cross_passing_speed: 0.08
+    cross_passing_time: 2.0
+
+    # Parking is accepted only on the inner lane and runs once per process.
+    p_confidence: 0.6
+    p_confirm_frames: 3
+    p_rearm_missing_frames: 8
+    p_cooldown: 10.0
+    p_approach_speed: 0.08
+    p_approach_time: 3.0          # fallback if landmark is lost
+    p_commit_bottom_y: 0.70
+    p_shift_in_speed: 0.15
+    p_shift_in_time: 1.5
+    p_wait_time: 3.0
+    p_shift_out_speed: -0.15
+    p_shift_out_time: 1.5
+  serial_driver_node:
+    port: /dev/ttyUSB0
+    baudrate: 115200
+    send_rate: 20.0
+    cmd_timeout: 0.5
+    float_precision: 3
+
+# Non-ROS worker parameters. These are read by tools/*.py, not by ROS services.
+workers:
+  yolo:
+    model_path: models/yolo_rhr_0710_mix.om
+    label_path: configs/labels.txt
+    input_width: 640
+    input_height: 640
+    conf_threshold: 0.4
+    iou_threshold: 0.45
+    backend: auto
+    device_id: 0
+    shm_image_name: atlas_camera_frame
+    shm_result_name: atlas_yolo_result
+    rate: 10.0
+  lanenet:
+    model_path: models/lanenet_psq_0710_310b1.om
+    input_width: 512
+    input_height: 256
+    backend: auto
+    device_id: 0
+    shm_image_name: atlas_camera_frame
+    shm_result_name: atlas_lane_result
+    rate: 10.0

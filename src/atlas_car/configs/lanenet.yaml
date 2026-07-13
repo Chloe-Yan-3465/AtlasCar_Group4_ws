@@ -1,0 +1,58 @@
+# LaneNet / lane detection config
+# 作用：给 lanenet_worker.py / LaneDetector 提供默认参数
+# 标注格式来自 docs/lanenet_label.json：LabelMe line，每张图用两条 edge
+# 表示左右车道边缘，不是 background/left/right 三类语义分割标签。
+
+model:
+  path: "src/atlas_car/models/lanenet.om"
+  backend: "auto"
+  device_id: 0
+
+input:
+  width: 512
+  height: 256
+  channels: 3
+  color: "RGB"
+  normalize: true
+  mean: [0.0, 0.0, 0.0]
+  std: [255.0, 255.0, 255.0]
+
+labels:
+  format: labelme
+  shape_type: line
+  lane_label: edge
+  lines_per_image: 2
+  coordinates: original_image_pixels
+
+postprocess:
+  confidence_threshold: 0.3
+  min_lane_pixels: 200
+  center_offset_scale: 1.0
+  heading_error_scale: 1.0
+
+  # 输出方向约定：
+  # center_offset 左负右正
+  # heading_error 左负右正
+  sign_rule:
+    center_offset_left_negative: true
+    heading_error_left_negative: true
+
+output:
+  shm_name: "atlas_lane_result"
+  json_format:
+    valid: true
+    lane_visible_key: "lane_visible"
+    center_offset_key: "center_offset"
+    heading_error_key: "heading_error"
+    confidence_key: "confidence"
+
+fallback:
+  lane_visible: false
+  center_offset: 0.0
+  heading_error: 0.0
+  confidence: 0.0
+
+debug:
+  enable: true
+  save_vis: false
+  vis_dir: "outputs/lanenet"

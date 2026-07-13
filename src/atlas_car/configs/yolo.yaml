@@ -1,0 +1,38 @@
+# YOLO detection config
+# 作用：给 yolo_worker.py / YoloDetector 提供默认参数
+# 类别顺序来自 docs/yolo_classes.txt，必须与模型训练时的 class id 一致。
+
+model:
+  path: "src/atlas_car/models/yolo.om"
+  backend: "auto"
+  device_id: 0
+
+input:
+  width: 640
+  height: 640
+  channels: 3
+  color: "RGB"
+  normalize: true
+  mean: [0.0, 0.0, 0.0]
+  std: [255.0, 255.0, 255.0]
+
+labels:
+  path: "src/atlas_car/configs/labels.txt"
+  class_id_offset: 0
+  names: [person, back, cross, right, left, p]
+
+postprocess:
+  conf_threshold: 0.25
+  iou_threshold: 0.45
+  max_detections: 100
+
+output:
+  shm_name: "atlas_yolo_result"
+  json_format:
+    valid: true
+    detections_key: "detections"
+
+debug:
+  enable: true
+  save_vis: false
+  vis_dir: "outputs/yolo"
