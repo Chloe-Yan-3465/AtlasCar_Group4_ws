@@ -1,0 +1,6 @@
+person
+back
+cross
+right
+left
+p

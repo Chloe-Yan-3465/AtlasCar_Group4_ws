@@ -1,0 +1,135 @@
+# ROS 2 node parameters. Restart the affected process after editing.
+ros_nodes:
+  # Image source selected by upper_serial.launch.py.
+  # Allowed values: fake_pic | usb_cam
+  image_source: usb_cam
+  pic_shm_node:
+    width: 1280
+    height: 720
+    fps: 30.0
+    shm_fps: 10.0
+    publish_image: true
+    shm_name: atlas_camera_frame
+    image_mode: single # single | directory
+    image_path: fake_imgs/labelme_0710/000101_20260708_120156_449.jpg
+  camera_shm_node:
+    camera_id: 0
+    width: 1280
+    height: 720
+    fps: 30.0
+    shm_fps: 10.0
+    publish_image: true
+    shm_name: atlas_camera_frame
+  perception_bridge_node:
+    yolo_shm_name: atlas_yolo_result
+    lane_shm_name: atlas_lane_result
+    image_shm_name: atlas_camera_frame
+    publish_rate: 20.0
+    stale_timeout: 0.5
+  decision_node:
+    control_rate: 10.0
+    perception_timeout: 0.5
+    image_width: 1280
+    image_height: 720
+    min_confidence: 0.30
+    rearm_missing_frames: 5
+
+    # A person maps to the stop landmark behavior from szy_202507.
+    person_clear_frames: 5
+    person_center_x: 640.0
+    person_center_y: 320.0
+    person_roi_half_width: 320.0
+    person_roi_half_height: 160.0
+
+    # Landmark trigger regions use bbox center coordinates in the source image.
+    parking_confidence: 0.85
+    parking_approach_min_x: 1000.0
+    parking_approach_max_y: 330.0
+    parking_min_bbox_width: 250.0
+    parking_min_bbox_height: 80.0
+    parking_min_bbox_area: 20000.0
+    left_min_x: 420.0
+    left_max_x: 950.0
+    left_min_y: 155.0
+    right_min_x: 420.0
+    right_max_x: 950.0
+    right_min_y: 155.0
+    back_min_x: 420.0
+    back_max_x: 950.0
+    back_min_y: 155.0
+
+    # Lane decisions reproduce the filtered +/-40 degree action selection.
+    lane_filter_alpha: 0.70
+    lane_turn_threshold_deg: 22.0
+    lane_advance_speed: 21
+    lane_start_boost_speed: 36 #？
+    lane_start_boost_time: 0.20
+    lane_turn_speed: 18
+
+    # Left landmark sequence.
+    left_approach_speed: 21
+    left_approach_time: 1.67
+    left_spin_speed: 26
+    left_spin_time: 0.90
+    left_stop_time: 0.5
+
+    # Right landmark sequence.
+    right_approach_speed: 21
+    right_approach_time: 1.67
+    right_spin_speed: 26
+    right_spin_time: 0.93
+    right_stop_time: 0.5
+
+    # Back landmark uses the old sideway/turnaround sequence.
+    back_stop_time: 0.0
+    back_advance_speed: 22
+    back_advance_time: 1.0
+    back_turn_speed: 20
+    back_turn_degree: 2.5
+    back_turn_time: 1.0
+
+    # Parking is accepted once per decision-node process. The approach
+    # segment starts when the parking sign appears in the upper-right region.
+    parking_approach_speed: 24
+    parking_approach_time: 1.5
+    parking_enter_advance_speed: 38
+    parking_enter_advance_time: 0.8
+    parking_enter_spin_speed: 40
+    parking_enter_spin_time: 0.43
+    parking_wait_time: 5.0
+    parking_turnaround_speed: 40
+    parking_turnaround_time: 0.75
+    parking_turnaround_settle_time: 0.2
+    parking_exit_advance_speed: 38
+    parking_exit_advance_time: 0.6
+    parking_exit_spin_speed: 40
+    parking_exit_spin_time: 0.43
+    parking_recover_speed: 30
+    parking_recover_time: 0.3
+  serial_driver_node:
+    port: /dev/ttyUSB0
+    baudrate: 115200
+
+# Non-ROS worker parameters. These are read by tools/*.py, not by ROS services.
+workers:
+  yolo:
+    model_path: models/yolo_rhr_0714_our.om
+    label_path: configs/labels.txt
+    input_width: 640
+    input_height: 640
+    conf_threshold: 0.4
+    iou_threshold: 0.45
+    backend: auto
+    device_id: 0
+    shm_image_name: atlas_camera_frame
+    shm_result_name: atlas_yolo_result
+    rate: 10.0
+  lanenet:
+    model_path: models/lanenet_psq_0710_310b1.om
+    input_width: 512
+    input_height: 256
+    backend: auto
+    device_id: 0
+    shm_image_name: atlas_camera_frame
+    shm_result_name: atlas_lane_result
+    rate: 10.0
